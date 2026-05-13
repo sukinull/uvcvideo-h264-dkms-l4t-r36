@@ -1,0 +1,53 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Wed, 13 May 2026 05:07:05 +0000
+Subject: [PATCH 2/4] uvcvideo: parse the VS_FORMAT_H264 stream-format descriptor
+
+Recognise the UVC 1.5 H.264 Payload Video Format descriptor
+(§3.9.2.1) in uvc_parse_format() and map it to
+V4L2_PIX_FMT_H264 with UVC_FMT_FLAG_COMPRESSED.
+
+The device's negotiated default H.264 configuration is used
+as-is; per-stream H.264 controls (bmSupportedSliceModes,
+bmSupportedRateControlModes, sync frames, ...) are not
+currently exposed to userspace. For cameras that advertise a
+small fixed set of (width, height, framerate) tuples — such
+as the Ricoh THETA V's 4K/2K Live UVC mode — this is enough
+to produce a working /dev/videoX.
+
+The frame-descriptor parser still has to learn the H.264 frame
+layout; that is patch 3/4 of this series. Until both land, an
+H.264 streaming interface will be parsed but produce zero
+frame descriptors.
+
+Signed-off-by: Claude <noreply@anthropic.com>
+---
+--- a/drivers/media/usb/uvc/uvc_driver.c
++++ b/drivers/media/usb/uvc/uvc_driver.c
+@@ -626,6 +626,26 @@
+ 		format->nframes = 1;
+ 		break;
+ 
++	case UVC_VS_FORMAT_H264:
++		/* UVC 1.5 H.264 Payload Video Format descriptor (§3.9.2.1).
++		 * Minimum bLength is 52. We accept the device's negotiated
++		 * default H.264 configuration as-is; per-stream H.264 controls
++		 * (slice mode, rate-control, sync frames, ...) are not exposed.
++		 */
++		if (buflen < 52) {
++			uvc_dbg(dev, DESCR,
++				"device %d videostreaming interface %d FORMAT H264 error\n",
++				dev->udev->devnum,
++				alts->desc.bInterfaceNumber);
++			return -EINVAL;
++		}
++
++		format->fcc = V4L2_PIX_FMT_H264;
++		format->flags = UVC_FMT_FLAG_COMPRESSED;
++		format->bpp = 0;
++		ftype = UVC_VS_FRAME_H264;
++		break;
++
+ 	case UVC_VS_FORMAT_MPEG2TS:
+ 	case UVC_VS_FORMAT_STREAM_BASED:
+ 		/* Not supported yet. */

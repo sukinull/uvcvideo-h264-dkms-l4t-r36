@@ -1,0 +1,51 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Wed, 13 May 2026 05:07:05 +0000
+Subject: [PATCH 4/4] uvcvideo: register H.264 descriptors in the streaming scan
+
+Wire the new H.264 descriptor subtypes into the three switch
+statements in uvc_parse_streaming() that drive descriptor
+discovery:
+
+  * format-counting pass: count VS_FORMAT_H264 as a format and
+    VS_FRAME_H264 as a frame (intervals are at byte 43 in the
+    H.264 frame descriptor).
+  * format-dispatch pass: route VS_FORMAT_H264 into
+    uvc_parse_format().
+
+After this patch the kernel will create /dev/videoX for a UVC
+1.5 H.264 camera such as the Ricoh THETA V in Live mode.
+
+Signed-off-by: Claude <noreply@anthropic.com>
+---
+--- a/drivers/media/usb/uvc/uvc_driver.c
++++ b/drivers/media/usb/uvc/uvc_driver.c
+@@ -948,6 +948,7 @@
+ 		case UVC_VS_FORMAT_UNCOMPRESSED:
+ 		case UVC_VS_FORMAT_MJPEG:
+ 		case UVC_VS_FORMAT_FRAME_BASED:
++		case UVC_VS_FORMAT_H264:
+ 			nformats++;
+ 			break;
+ 
+@@ -980,6 +981,12 @@
+ 			if (_buflen > 21)
+ 				nintervals += _buffer[21] ? _buffer[21] : 3;
+ 			break;
++
++		case UVC_VS_FRAME_H264:
++			nframes++;
++			if (_buflen > 43)
++				nintervals += _buffer[43] ? _buffer[43] : 1;
++			break;
+ 		}
+ 
+ 		_buflen -= _buffer[0];
+@@ -1014,6 +1021,7 @@
+ 		case UVC_VS_FORMAT_MJPEG:
+ 		case UVC_VS_FORMAT_DV:
+ 		case UVC_VS_FORMAT_FRAME_BASED:
++		case UVC_VS_FORMAT_H264:
+ 			format->frame = frame;
+ 			ret = uvc_parse_format(dev, streaming, format,
+ 				&interval, buffer, buflen);

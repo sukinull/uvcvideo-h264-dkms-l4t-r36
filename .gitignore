@@ -1,0 +1,16 @@
+build/
+*.ko
+*.o
+*.mod
+*.mod.c
+*.mod.o
+*.cmd
+.tmp_versions/
+Module.symvers
+modules.order
+*.swp
+*~
+.DS_Store
+__pycache__/
+*.pyc
+.checkpatch-camelcase.git.

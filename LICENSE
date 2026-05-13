@@ -1,0 +1,24 @@
+                    GNU GENERAL PUBLIC LICENSE
+                       Version 2, June 1991
+
+ Copyright (C) 1989, 1991 Free Software Foundation, Inc.,
+ 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301 USA
+ Everyone is permitted to copy and distribute verbatim copies
+ of this license document, but changing it is not allowed.
+
+This project is a derivative work of the Linux `uvcvideo` driver
+(drivers/media/usb/uvc/) which is licensed GPL-2.0. The patches under
+src/patches/ are therefore distributed under GPL-2.0-only.
+
+The full text of GPL-2.0 is available at:
+
+    https://www.gnu.org/licenses/old-licenses/gpl-2.0.txt
+
+and is reproduced in the LICENSES/GPL-2.0 directory of any standard
+Linux source tree. We omit a verbatim copy here only to keep this file
+small; that copy is the canonical text and is incorporated by
+reference.
+
+The DKMS scaffolding (dkms.conf, src/prepare.sh, Makefile, README.md,
+docs/*) is also distributed under GPL-2.0-only for licensing
+consistency with the kernel module it builds.

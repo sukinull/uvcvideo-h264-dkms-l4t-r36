@@ -1,0 +1,132 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Wed, 13 May 2026 05:07:05 +0000
+Subject: [PATCH 3/4] uvcvideo: parse the VS_FRAME_H264 frame descriptor
+
+The UVC 1.5 H.264 Frame descriptor (§3.9.2.2) uses a
+different field layout from the UNCOMPRESSED / MJPEG / DV /
+FRAME_BASED frame descriptors that uvcvideo already handles:
+
+  bFrameIndex            @  3 (1)
+  wWidth                 @  4 (LE16)
+  wHeight                @  6 (LE16)
+  dwMinBitRate           @ 31 (LE32)
+  dwMaxBitRate           @ 35 (LE32)
+  dwDefaultFrameInterval @ 39 (LE32, 100 ns)
+  bNumFrameIntervals     @ 43
+  dwFrameInterval[]      @ 44
+
+Extract those fields when ftype == UVC_VS_FRAME_H264, and use
+buffer offset 44 (rather than 26) when reading the frame
+interval array.
+
+Signed-off-by: Claude <noreply@anthropic.com>
+---
+--- a/drivers/media/usb/uvc/uvc_driver.c
++++ b/drivers/media/usb/uvc/uvc_driver.c
+@@ -668,14 +668,24 @@
+ 	while (buflen > 2 && buffer[1] == USB_DT_CS_INTERFACE &&
+ 	       buffer[2] == ftype) {
+ 		frame = &format->frame[format->nframes];
+-		if (ftype != UVC_VS_FRAME_FRAME_BASED)
++		if (ftype == UVC_VS_FRAME_H264)
++			n = buflen > 43 ? buffer[43] : 0;
++		else if (ftype != UVC_VS_FRAME_FRAME_BASED)
+ 			n = buflen > 25 ? buffer[25] : 0;
+ 		else
+ 			n = buflen > 21 ? buffer[21] : 0;
+ 
+ 		n = n ? n : 3;
+ 
+-		if (buflen < 26 + 4*n) {
++		if (ftype == UVC_VS_FRAME_H264) {
++			if (buflen < 44 + 4*n) {
++				uvc_dbg(dev, DESCR,
++					"device %d videostreaming interface %d FRAME H264 error\n",
++					dev->udev->devnum,
++					alts->desc.bInterfaceNumber);
++				return -EINVAL;
++			}
++		} else if (buflen < 26 + 4*n) {
+ 			uvc_dbg(dev, DESCR,
+ 				"device %d videostreaming interface %d FRAME error\n",
+ 				dev->udev->devnum,
+@@ -684,23 +694,46 @@
+ 		}
+ 
+ 		frame->bFrameIndex = buffer[3];
+-		frame->bmCapabilities = buffer[4];
+-		frame->wWidth = get_unaligned_le16(&buffer[5])
+-			      * width_multiplier;
+-		frame->wHeight = get_unaligned_le16(&buffer[7]);
+-		frame->dwMinBitRate = get_unaligned_le32(&buffer[9]);
+-		frame->dwMaxBitRate = get_unaligned_le32(&buffer[13]);
+-		if (ftype != UVC_VS_FRAME_FRAME_BASED) {
+-			frame->dwMaxVideoFrameBufferSize =
+-				get_unaligned_le32(&buffer[17]);
+-			frame->dwDefaultFrameInterval =
+-				get_unaligned_le32(&buffer[21]);
+-			frame->bFrameIntervalType = buffer[25];
+-		} else {
++		if (ftype == UVC_VS_FRAME_H264) {
++			/* UVC 1.5 H.264 Frame descriptor (§3.9.2.2):
++			 *   bFrameIndex            @ 3   (1 byte)
++			 *   wWidth                 @ 4   (LE16)
++			 *   wHeight                @ 6   (LE16)
++			 *   dwMinBitRate           @ 31  (LE32)
++			 *   dwMaxBitRate           @ 35  (LE32)
++			 *   dwDefaultFrameInterval @ 39  (LE32, 100 ns)
++			 *   bNumFrameIntervals     @ 43
++			 *   dwFrameInterval[]      @ 44
++			 */
++			frame->bmCapabilities = 0;
++			frame->wWidth = get_unaligned_le16(&buffer[4])
++				      * width_multiplier;
++			frame->wHeight = get_unaligned_le16(&buffer[6]);
++			frame->dwMinBitRate = get_unaligned_le32(&buffer[31]);
++			frame->dwMaxBitRate = get_unaligned_le32(&buffer[35]);
+ 			frame->dwMaxVideoFrameBufferSize = 0;
+ 			frame->dwDefaultFrameInterval =
+-				get_unaligned_le32(&buffer[17]);
+-			frame->bFrameIntervalType = buffer[21];
++				get_unaligned_le32(&buffer[39]);
++			frame->bFrameIntervalType = buffer[43];
++		} else {
++			frame->bmCapabilities = buffer[4];
++			frame->wWidth = get_unaligned_le16(&buffer[5])
++				      * width_multiplier;
++			frame->wHeight = get_unaligned_le16(&buffer[7]);
++			frame->dwMinBitRate = get_unaligned_le32(&buffer[9]);
++			frame->dwMaxBitRate = get_unaligned_le32(&buffer[13]);
++			if (ftype != UVC_VS_FRAME_FRAME_BASED) {
++				frame->dwMaxVideoFrameBufferSize =
++					get_unaligned_le32(&buffer[17]);
++				frame->dwDefaultFrameInterval =
++					get_unaligned_le32(&buffer[21]);
++				frame->bFrameIntervalType = buffer[25];
++			} else {
++				frame->dwMaxVideoFrameBufferSize = 0;
++				frame->dwDefaultFrameInterval =
++					get_unaligned_le32(&buffer[17]);
++				frame->bFrameIntervalType = buffer[21];
++			}
+ 		}
+ 		frame->dwFrameInterval = *intervals;
+ 
+@@ -721,9 +754,13 @@
+ 		 * zero. Setting all null intervals to 1 fixes the problem and
+ 		 * some other divisions by zero that could happen.
+ 		 */
+-		for (i = 0; i < n; ++i) {
+-			interval = get_unaligned_le32(&buffer[26+4*i]);
+-			*(*intervals)++ = interval ? interval : 1;
++		{
++			unsigned int ioff = (ftype == UVC_VS_FRAME_H264) ? 44 : 26;
++
++			for (i = 0; i < n; ++i) {
++				interval = get_unaligned_le32(&buffer[ioff + 4*i]);
++				*(*intervals)++ = interval ? interval : 1;
++			}
+ 		}
+ 
+ 		/* Make sure that the default frame interval stays between

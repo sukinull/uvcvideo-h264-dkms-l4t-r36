@@ -1,0 +1,36 @@
+# 99-uvcvideo-h264-theta.rules — convenience rules for the Ricoh THETA
+# series when the patched uvcvideo (from this DKMS package) has produced
+# a /dev/videoN node.
+#
+# Important: this is NOT the same as the udev rule libuvc-theta tutorials
+# install. Those rules UNBIND uvcvideo so libusb can claim the camera; if
+# you have one of those installed, this DKMS package's install script will
+# detect it and move it aside, since it would defeat the kernel module.
+#
+# What this file does:
+#   - Adds a stable /dev/theta-v (or /dev/theta-z1, /dev/theta-x) symlink
+#     pointing at the camera's primary video node, so scripts don't have
+#     to grep `v4l2-ctl --list-devices`.
+#   - Tags the video node with uaccess so logged-in local users get an
+#     ACL on it without needing to be in the `video` group.
+#
+# What this file does NOT do:
+#   - Set MODE/OWNER/GROUP. Default systemd v4l rules give it
+#     `crw-rw----+ root:video` which is correct. Don't fight the defaults.
+#   - Touch any USB interface bindings. uvcvideo is allowed to grab the
+#     THETA's VideoStreaming interface and keep it.
+
+# THETA V (05ca:2712)
+ACTION=="add|change", SUBSYSTEM=="video4linux", \
+    ATTRS{idVendor}=="05ca", ATTRS{idProduct}=="2712", \
+    ATTR{index}=="0", SYMLINK+="theta-v", TAG+="uaccess"
+
+# THETA Z1 (05ca:2715)
+ACTION=="add|change", SUBSYSTEM=="video4linux", \
+    ATTRS{idVendor}=="05ca", ATTRS{idProduct}=="2715", \
+    ATTR{index}=="0", SYMLINK+="theta-z1", TAG+="uaccess"
+
+# THETA X (05ca:2717)
+ACTION=="add|change", SUBSYSTEM=="video4linux", \
+    ATTRS{idVendor}=="05ca", ATTRS{idProduct}=="2717", \
+    ATTR{index}=="0", SYMLINK+="theta-x", TAG+="uaccess"

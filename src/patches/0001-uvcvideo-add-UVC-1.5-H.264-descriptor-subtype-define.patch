@@ -1,0 +1,42 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Wed, 13 May 2026 05:07:05 +0000
+Subject: [PATCH 1/4] uvcvideo: add UVC 1.5 H.264 descriptor subtype defines
+
+The UVC 1.5 specification (§3.9.2) defines two additional
+VideoStreaming interface descriptor subtypes for cameras whose
+payload is a native H.264 bitstream:
+
+  VS_FORMAT_H264  = 0x13   (stream format descriptor)
+  VS_FRAME_H264   = 0x14   (per-resolution frame descriptor)
+
+These are not yet exposed in <uapi/linux/usb/video.h>. Add them
+as private defines in uvcvideo.h, guarded so a future UAPI
+addition will not conflict. No functional change.
+
+Signed-off-by: Claude <noreply@anthropic.com>
+---
+--- a/drivers/media/usb/uvc/uvcvideo.h
++++ b/drivers/media/usb/uvc/uvcvideo.h
+@@ -42,6 +42,21 @@
+ #define UVC_EXT_GPIO_UNIT_ID		0x100
+ 
+ /* ------------------------------------------------------------------------
++ * UVC 1.5 H.264 Payload descriptor subtypes.
++ *
++ * The UVC 1.5 spec defines two additional VideoStreaming interface
++ * descriptor subtypes for cameras that emit a native H.264 bitstream
++ * (§3.9.2). They are not yet exposed in <uapi/linux/usb/video.h>;
++ * define them here, guarded so a future UAPI addition won't conflict.
++ */
++#ifndef UVC_VS_FORMAT_H264
++#define UVC_VS_FORMAT_H264				0x13
++#endif
++#ifndef UVC_VS_FRAME_H264
++#define UVC_VS_FRAME_H264				0x14
++#endif
++
++/* ------------------------------------------------------------------------
+  * GUIDs
+  */
+ #define UVC_GUID_UVC_CAMERA \
